@@ -30,7 +30,39 @@ const IMAGE_HOST_PATTERNS: RegExp[] = [
   /upload\.wikimedia\.org/i,
   /img\d+\.126\.net/i,
   /wx\.qq\.com/i,
+  /i\.pximg\.net/i,
 ]
+
+/** CDN 反盗链：域名 → 必需的请求头 */
+const CDN_HEADERS: Record<string, Record<string, string>> = {
+  'i.pximg.net': {
+    Referer: 'https://www.pixiv.net/',
+  },
+  'pbs.twimg.com': {
+    Referer: 'https://x.com/',
+  },
+  'i.pinimg.com': {
+    Referer: 'https://www.pinterest.com/',
+  },
+}
+
+/** 通用浏览器 User-Agent */
+const BROWSER_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36'
+
+/** 根据域名获取需要附加的请求头 */
+function getCDNHeaders(url: string): Record<string, string> {
+  const parsed = new URL(url)
+  const host = parsed.hostname.toLowerCase()
+  const headers: Record<string, string> = { 'User-Agent': BROWSER_UA }
+
+  for (const [domain, extra] of Object.entries(CDN_HEADERS)) {
+    if (host === domain || host.endsWith('.' + domain)) {
+      return { ...headers, ...extra }
+    }
+  }
+  return headers
+}
 
 /**
  * 从消息内容中提取所有图片 URL
@@ -107,6 +139,7 @@ export async function downloadImage(url: string, config: Config): Promise<Downlo
     const fetchOptions: Record<string, any> = {
       signal: controller.signal,
       redirect: 'follow',
+      headers: getCDNHeaders(url),
     }
 
     // 如果配置了代理，尝试使用 undici ProxyAgent

@@ -119,6 +119,11 @@ describe('extractImageUrls', () => {
     expect(urls).toHaveLength(1)
     expect(urls[0]).toBe('https://example.com/img.jpg?width=800&height=600')
   })
+
+  it('应识别 Pixiv 图片域名 i.pximg.net', () => {
+    const content = 'https://i.pximg.net/img-original/img/2026/05/23/04/40/11/145096833_p0.png'
+    expect(extractImageUrls(content)).toHaveLength(1)
+  })
 })
 
 // ─── buildMarkdownMessage ──────────────────────────────────────
@@ -257,6 +262,37 @@ describe('downloadImage', () => {
 
     const webp = await downloadImage('https://example.com/img.webp', config)
     expect(webp!.mimeType).toBe('image/webp')
+  })
+
+  it('下载 Pixiv 图片应携带 Referer 头', async () => {
+    const fetchSpy = jest.fn().mockResolvedValue({
+      ok: true,
+      headers: { get: () => 'image/png' },
+      arrayBuffer: async () => Buffer.from('x').buffer,
+    }) as any
+    global.fetch = fetchSpy
+
+    const config = makeConfig()
+    await downloadImage('https://i.pximg.net/img-original/img/2026/05/23/04/40/11/145096833_p0.png', config)
+
+    const callArgs = fetchSpy.mock.calls[0]
+    expect(callArgs[1].headers.Referer).toBe('https://www.pixiv.net/')
+    expect(callArgs[1].headers['User-Agent']).toContain('Chrome')
+  })
+
+  it('下载 Twitter 图片应携带 Referer 头', async () => {
+    const fetchSpy = jest.fn().mockResolvedValue({
+      ok: true,
+      headers: { get: () => 'image/jpeg' },
+      arrayBuffer: async () => Buffer.from('x').buffer,
+    }) as any
+    global.fetch = fetchSpy
+
+    const config = makeConfig()
+    await downloadImage('https://pbs.twimg.com/media/ABC123?format=jpg&name=medium', config)
+
+    const callArgs = fetchSpy.mock.calls[0]
+    expect(callArgs[1].headers.Referer).toBe('https://x.com/')
   })
 })
 
