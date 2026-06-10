@@ -1,0 +1,49 @@
+{
+  "name": "@anyul/koishi-plugin-gotify-push",
+  "description": "Koishi Gotify 推送插件，支持多服务器多频道，群聊/私聊消息推送到 Gotify",
+  "version": "1.0.1",
+  "main": "lib/index.js",
+  "typings": "lib/index.d.ts",
+  "files": [
+    "lib"
+  ],
+  "license": "MIT",
+  "scripts": {
+    "build": "tsc -b",
+    "watch": "tsc -w",
+    "clean": "rimraf lib",
+    "test": "jest",
+    "test:coverage": "jest --coverage",
+    "test:watch": "jest --watch",
+    "prepack": "npm run build"
+  },
+  "keywords": [
+    "chatbot",
+    "koishi",
+    "plugin",
+    "gotify",
+    "push",
+    "notification",
+    "推送",
+    "通知"
+  ],
+  "author": "anyul",
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/node": "^18.19.130",
+    "@types/ws": "^8.18.0",
+    "jest": "^30.4.2",
+    "rimraf": "^5.0.10",
+    "ts-jest": "^29.4.11",
+    "typescript": "^5.9.3"
+  },
+  "peerDependencies": {
+    "koishi": "^4.18.10"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
