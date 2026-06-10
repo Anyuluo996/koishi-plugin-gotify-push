@@ -1,5 +1,5 @@
 {
-  "name": "@anyul/koishi-plugin-gotify-push",
+  "name": "koishi-plugin-gotify-push",
   "description": "Koishi Gotify 推送插件，支持多服务器多频道，群聊/私聊消息推送到 Gotify",
   "version": "1.0.1",
   "main": "lib/index.js",
