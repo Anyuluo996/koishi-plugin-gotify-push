@@ -40,29 +40,37 @@ export function registerListenerCommands(ctx: Context, config: Config) {
       const scope = session.guildId ? 'group' : 'private'
       const scopeLabel = scope === 'group' ? '群聊' : '私聊'
 
-      // 查找已有监听绑定
+      // 查重：同一频道 + 同一 server + 同一 app
       const existing = await ctx.database.get('gotify_listener', {
         platform: session.platform,
         channelId: session.channelId,
+        serverName,
+        appName,
       })
 
       if (existing.length > 0) {
+        if (existing[0].enabled) {
+          return [
+            `⚠️ 当前频道已绑定 ${serverName}/${appName}（且已开启），无需重复绑定`,
+            ``,
+            `使用 gotify监听状态 查看当前频道所有绑定`,
+          ].join('\n')
+        }
+        // 已存在但已关闭 → 重新开启
         await ctx.database.set('gotify_listener', existing[0].id, {
-          serverName,
-          appName,
           enabled: true,
           scope,
           guildId: session.guildId || '',
         })
         return [
-          '✅ 已更新监听配置',
+          '✅ 已重新开启',
           `服务器: ${serverName}`,
           `应用: ${appName}`,
           `范围: ${scopeLabel}`,
         ].join('\n')
       }
 
-      // 创建新绑定
+      // 创建新绑定（一个频道可累积多个不同 app 的绑定）
       await ctx.database.create('gotify_listener', {
         platform: session.platform,
         selfId: session.selfId,
@@ -84,53 +92,91 @@ export function registerListenerCommands(ctx: Context, config: Config) {
     })
 
   // 关闭监听
-  ctx.command('gotify监听关闭', '关闭当前频道的 Gotify 监听', { authority: 2 })
-    .action(async ({ session }) => {
+  ctx.command('gotify监听关闭 <appName:string>', '关闭当前频道指定应用的监听（传 all 关闭全部）', { authority: 2 })
+    .action(async ({ session }, appName) => {
       if (!session) return '无法获取会话信息'
+      if (!appName) {
+        return '用法: gotify监听关闭 <应用名|all>\n\n使用 gotify监听状态 查看当前频道已绑定的应用'
+      }
 
+      if (appName === 'all') {
+        const enabledListeners = await ctx.database.get('gotify_listener', {
+          platform: session.platform,
+          channelId: session.channelId,
+          enabled: true,
+        })
+        if (enabledListeners.length === 0) {
+          return '当前频道没有已开启的监听绑定'
+        }
+        for (const listener of enabledListeners) {
+          await ctx.database.set('gotify_listener', listener.id, { enabled: false })
+        }
+        return `✅ 已关闭当前频道全部 ${enabledListeners.length} 个监听绑定`
+      }
+
+      // 精确匹配 app
       const listeners = await ctx.database.get('gotify_listener', {
         platform: session.platform,
         channelId: session.channelId,
+        appName,
       })
-
       if (listeners.length === 0) {
-        return '当前频道未配置监听\n使用 gotify监听开启 <服务器名> <应用名> 来开启'
+        const allListeners = await ctx.database.get('gotify_listener', {
+          platform: session.platform,
+          channelId: session.channelId,
+        })
+        const bound = allListeners.map((l) => l.appName).join(', ') || '无'
+        return `当前频道未绑定应用 "${appName}"\n已绑定的应用: ${bound}`
       }
-
-      const disabled = listeners.filter((l) => !l.enabled)
-      if (disabled.length === listeners.length) {
-        return '当前频道监听已处于关闭状态'
-      }
-
       for (const listener of listeners) {
-        if (listener.enabled) {
-          await ctx.database.set('gotify_listener', listener.id, { enabled: false })
-        }
+        await ctx.database.set('gotify_listener', listener.id, { enabled: false })
       }
-
-      return '✅ 已关闭当前频道监听\n使用 gotify监听开启 可重新开启'
+      return `✅ 已关闭 ${appName} 的监听`
     })
 
   // 删除监听配置
-  ctx.command('gotify监听删除', '删除当前频道的监听配置', { authority: 3 })
-    .action(async ({ session }) => {
+  ctx.command('gotify监听删除 <appName:string>', '删除当前频道指定应用的监听配置（传 all 删除全部）', { authority: 3 })
+    .action(async ({ session }, appName) => {
       if (!session) return '无法获取会话信息'
+      if (!appName) {
+        return '用法: gotify监听删除 <应用名|all>\n\n使用 gotify监听状态 查看当前频道已绑定的应用'
+      }
 
+      if (appName === 'all') {
+        const listeners = await ctx.database.get('gotify_listener', {
+          platform: session.platform,
+          channelId: session.channelId,
+        })
+        if (listeners.length === 0) {
+          return '当前频道未配置监听'
+        }
+        await ctx.database.remove('gotify_listener', {
+          platform: session.platform,
+          channelId: session.channelId,
+        })
+        return `✅ 已删除当前频道全部 ${listeners.length} 个监听配置`
+      }
+
+      // 精确匹配 app
       const listeners = await ctx.database.get('gotify_listener', {
         platform: session.platform,
         channelId: session.channelId,
+        appName,
       })
-
       if (listeners.length === 0) {
-        return '当前频道未配置监听'
+        const allListeners = await ctx.database.get('gotify_listener', {
+          platform: session.platform,
+          channelId: session.channelId,
+        })
+        const bound = allListeners.map((l) => l.appName).join(', ') || '无'
+        return `当前频道未绑定应用 "${appName}"\n已绑定的应用: ${bound}`
       }
-
       await ctx.database.remove('gotify_listener', {
         platform: session.platform,
         channelId: session.channelId,
+        appName,
       })
-
-      return `✅ 已删除当前频道的 ${listeners.length} 条监听配置`
+      return `✅ 已删除 ${appName} 的监听配置`
     })
 
   // 监听状态
@@ -172,7 +218,7 @@ export function registerListenerCommands(ctx: Context, config: Config) {
         ].join('\n')
       })
 
-      return [`当前频道监听状态 (共 ${listeners.length} 条):`, '', ...lines].join('\n')
+      return [`当前频道监听状态（共 ${listeners.length} 个应用）:`, '', ...lines].join('\n')
     })
 
   // 监听列表（全局）
