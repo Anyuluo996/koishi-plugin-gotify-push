@@ -162,26 +162,49 @@ export function registerCommands(ctx: Context, config: Config) {
     })
 
   // 删除推送配置
-  ctx.command('gotify删除推送', '删除当前频道的推送配置', { authority: 3 })
+  ctx.command('gotify删除推送 <appName:string>', '删除当前频道指定应用的推送配置（传 all 删除全部）', { authority: 3 })
     .alias('gotify删除')
-    .action(async ({ session }) => {
+    .action(async ({ session }, appName) => {
       if (!session) return '无法获取会话信息'
+      if (!appName) {
+        return '用法: gotify删除推送 <应用名|all>\n\n使用 gotify推送状态 查看当前频道已绑定的应用'
+      }
 
+      if (appName === 'all') {
+        const subs = await ctx.database.get('gotify_subscription', {
+          platform: session.platform,
+          channelId: session.channelId,
+        })
+        if (subs.length === 0) {
+          return '当前频道未配置推送'
+        }
+        await ctx.database.remove('gotify_subscription', {
+          platform: session.platform,
+          channelId: session.channelId,
+        })
+        return `✅ 已删除当前频道全部 ${subs.length} 个推送配置`
+      }
+
+      // 精确匹配 app
       const subs = await ctx.database.get('gotify_subscription', {
         platform: session.platform,
         channelId: session.channelId,
+        appName,
       })
-
       if (subs.length === 0) {
-        return '当前频道未配置推送'
+        const allSubs = await ctx.database.get('gotify_subscription', {
+          platform: session.platform,
+          channelId: session.channelId,
+        })
+        const bound = allSubs.map((s) => s.appName).join(', ') || '无'
+        return `当前频道未绑定应用 "${appName}"\n已绑定的应用: ${bound}`
       }
-
       await ctx.database.remove('gotify_subscription', {
         platform: session.platform,
         channelId: session.channelId,
+        appName,
       })
-
-      return `✅ 已删除当前频道的 ${subs.length} 条推送配置`
+      return `✅ 已删除 ${appName} 的推送配置`
     })
 
   // 推送状态

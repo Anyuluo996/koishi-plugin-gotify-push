@@ -21,7 +21,7 @@ describe('registerCommands', () => {
     const registered = ctx.command.mock.calls.map((c: any[]) => c[0])
     expect(registered).toContain('gotify开启推送 <serverName:string> <appName:string>')
     expect(registered).toContain('gotify关闭推送 <appName:string>')
-    expect(registered).toContain('gotify删除推送')
+    expect(registered).toContain('gotify删除推送 <appName:string>')
     expect(registered).toContain('gotify推送状态')
     expect(registered).toContain('gotify推送测试 [message:text]')
     expect(registered).toContain('gotify推送列表')
@@ -42,7 +42,7 @@ describe('registerCommands', () => {
 
     expect(findAuth('gotify开启推送 <serverName:string> <appName:string>')).toBe(2)
     expect(findAuth('gotify关闭推送 <appName:string>')).toBe(2)
-    expect(findAuth('gotify删除推送')).toBe(3)
+    expect(findAuth('gotify删除推送 <appName:string>')).toBe(3)
     expect(findAuth('gotify推送状态')).toBe(2)
     expect(findAuth('gotify推送测试 [message:text]')).toBe(2)
     expect(findAuth('gotify推送列表')).toBe(3)
@@ -324,7 +324,7 @@ describe('gotify关闭推送', () => {
 // ─── gotify删除推送 ────────────────────────────────────────────
 
 describe('gotify删除推送', () => {
-  it('应删除所有该频道的订阅', async () => {
+  it('传 all 时应删除当前频道所有订阅', async () => {
     const config = makeConfig()
     const db = makeDb()
     db.rows.push(
@@ -335,23 +335,60 @@ describe('gotify删除推送', () => {
     registerCommands(ctx, config)
 
     const session = makeSession()
-    const cmd = findCommand(ctx, 'gotify删除推送')
-    const result = await cmd.action({ session, options: {} })
+    const cmd = findCommand(ctx, 'gotify删除推送 <appName:string>')
+    const result = await cmd.action({ session, options: {} }, 'all')
 
-    expect(result).toContain('已删除当前频道的 2 条推送配置')
+    expect(result).toContain('已删除当前频道全部')
+    expect(result).toContain('2')
     expect(db.rows).toHaveLength(0)
   })
 
-  it('无订阅时应提示', async () => {
+  it('传精确 app 名时应只删除匹配的订阅', async () => {
+    const config = makeConfig()
+    const db = makeDb()
+    db.rows.push(
+      { id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() },
+      { id: 2, platform: 'onebot', channelId: 'group-1', serverName: 'cloud', appName: 'alerts', enabled: true, scope: 'group', createdAt: new Date() },
+    )
+    const ctx = makeCtx({ db })
+    registerCommands(ctx, config)
+
+    const session = makeSession()
+    const cmd = findCommand(ctx, 'gotify删除推送 <appName:string>')
+    const result = await cmd.action({ session, options: {} }, 'alerts')
+
+    expect(result).toContain('已删除 alerts')
+    expect(db.rows).toHaveLength(1)
+    expect(db.rows[0].appName).toBe('qq-group')
+  })
+
+  it('缺参数时应提示用法', async () => {
     const config = makeConfig()
     const ctx = makeCtx({ db: makeDb() })
     registerCommands(ctx, config)
 
     const session = makeSession()
-    const cmd = findCommand(ctx, 'gotify删除推送')
-    const result = await cmd.action({ session, options: {} })
+    const cmd = findCommand(ctx, 'gotify删除推送 <appName:string>')
+    const result = await cmd.action({ session, options: {} }, '')
 
-    expect(result).toContain('当前频道未配置推送')
+    expect(result).toContain('用法: gotify删除推送')
+    expect(result).toContain('<应用名|all>')
+  })
+
+  it('app 名未绑定时应提示并列出已绑定应用', async () => {
+    const config = makeConfig()
+    const db = makeDb()
+    db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
+    const ctx = makeCtx({ db })
+    registerCommands(ctx, config)
+
+    const session = makeSession()
+    const cmd = findCommand(ctx, 'gotify删除推送 <appName:string>')
+    const result = await cmd.action({ session, options: {} }, 'alerts')
+
+    expect(result).toContain('未绑定应用 "alerts"')
+    expect(result).toContain('qq-group')
+    expect(db.rows).toHaveLength(1)
   })
 })
 
