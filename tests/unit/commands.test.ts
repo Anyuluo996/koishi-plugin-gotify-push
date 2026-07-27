@@ -92,7 +92,7 @@ describe('gotify开启推送', () => {
     expect(db.rows[0].scope).toBe('private')
   })
 
-  it('已存在订阅时应更新而非创建', async () => {
+  it('同一对 server+app 已存在（已关闭）时应重新开启而非新增', async () => {
     const config = makeConfig()
     const db = makeDb()
     db.rows.push({
@@ -110,16 +110,45 @@ describe('gotify开启推送', () => {
 
     const session = makeSession()
     const cmd = findCommand(ctx, 'gotify开启推送 <serverName:string> <appName:string>')
-    const result = await cmd.action({ session, options: {} }, 'cloud', 'alerts')
+    const result = await cmd.action({ session, options: {} }, 'home', 'qq-group')
 
-    expect(result).toContain('已更新推送配置')
-    expect(result).toContain('服务器: cloud')
+    expect(result).toContain('已重新开启')
+    expect(result).toContain('服务器: home')
+    expect(result).toContain('应用: qq-group')
+    // 不应新增行，应原地 set
     expect(db.rows).toHaveLength(1)
     expect(db.rows[0]).toMatchObject({
-      serverName: 'cloud',
-      appName: 'alerts',
+      id: 1,
+      serverName: 'home',
+      appName: 'qq-group',
       enabled: true,
     })
+  })
+
+  it('同一对 server+app 已存在（已开启）时应提示无需重复绑定', async () => {
+    const config = makeConfig()
+    const db = makeDb()
+    db.rows.push({
+      id: 1,
+      platform: 'onebot',
+      channelId: 'group-1',
+      serverName: 'home',
+      appName: 'qq-group',
+      enabled: true,
+      scope: 'group',
+      createdAt: new Date(),
+    })
+    const ctx = makeCtx({ db })
+    registerCommands(ctx, config)
+
+    const session = makeSession()
+    const cmd = findCommand(ctx, 'gotify开启推送 <serverName:string> <appName:string>')
+    const result = await cmd.action({ session, options: {} }, 'home', 'qq-group')
+
+    expect(result).toContain('已绑定')
+    expect(result).toContain('无需重复绑定')
+    expect(db.rows).toHaveLength(1)
+    expect(db.create).not.toHaveBeenCalled()
   })
 
   it('缺参数时应提示用法', async () => {
@@ -185,6 +214,23 @@ describe('gotify开启推送', () => {
 
     expect(result).toContain('已创建（默认关闭）')
     expect(db.rows[0].enabled).toBe(false)
+  })
+
+  it('同一频道绑定不同 app 时应各自独立新增', async () => {
+    const config = makeConfig()
+    const db = makeDb()
+    const ctx = makeCtx({ db })
+    registerCommands(ctx, config)
+
+    const session = makeSession()
+    const cmd = findCommand(ctx, 'gotify开启推送 <serverName:string> <appName:string>')
+
+    await cmd.action({ session, options: {} }, 'home', 'qq-group')
+    await cmd.action({ session, options: {} }, 'cloud', 'alerts')
+
+    expect(db.rows).toHaveLength(2)
+    expect(db.rows[0]).toMatchObject({ serverName: 'home', appName: 'qq-group', enabled: true })
+    expect(db.rows[1]).toMatchObject({ serverName: 'cloud', appName: 'alerts', enabled: true })
   })
 })
 

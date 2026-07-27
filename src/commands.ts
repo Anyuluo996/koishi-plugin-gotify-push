@@ -62,23 +62,30 @@ export function registerCommands(ctx: Context, config: Config) {
       const scope = session.guildId ? 'group' : 'private'
       const scopeLabel = scope === 'group' ? '群聊' : '私聊'
 
-      // 查找已有订阅
+      // 查重：同一频道 + 同一 server + 同一 app
       const existing = await ctx.database.get('gotify_subscription', {
         platform: session.platform,
         channelId: session.channelId,
+        serverName,
+        appName,
       })
 
       if (existing.length > 0) {
-        // 更新已有订阅
+        if (existing[0].enabled) {
+          return [
+            `⚠️ 当前频道已绑定 ${serverName}/${appName}（且已开启），无需重复绑定`,
+            ``,
+            `使用 gotify推送状态 查看当前频道所有绑定`,
+          ].join('\n')
+        }
+        // 已存在但已关闭 → 重新开启
         await ctx.database.set('gotify_subscription', existing[0].id, {
-          serverName,
-          appName,
           enabled: true,
           scope,
           guildId: session.guildId || '',
         })
         return [
-          `✅ 已更新推送配置`,
+          `✅ 已重新开启`,
           `服务器: ${serverName}`,
           `应用: ${appName}`,
           `范围: ${scopeLabel}`,
@@ -86,7 +93,7 @@ export function registerCommands(ctx: Context, config: Config) {
         ].join('\n')
       }
 
-      // 创建新订阅
+      // 创建新订阅（一个频道可累积多个不同 app 的绑定）
       await ctx.database.create('gotify_subscription', {
         platform: session.platform,
         selfId: session.selfId,
