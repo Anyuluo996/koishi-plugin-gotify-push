@@ -13,8 +13,8 @@ export function registerCommands(ctx: Context, config: Config) {
         '',
         '推送命令（Koishi → Gotify）:',
         '  gotify开启推送 <服务器名> <应用名>  开启当前频道推送',
-        '  gotify关闭推送                      关闭当前频道推送',
-        '  gotify删除推送                      删除当前频道推送配置',
+        '  gotify关闭推送 <应用名|all>           关闭当前频道指定应用的推送',
+        '  gotify删除推送 <应用名|all>           删除当前频道指定应用的推送配置',
         '  gotify推送状态                      查看当前频道推送状态',
         '  gotify推送测试 [消息]               测试推送功能',
         '  gotify推送列表                      查看所有推送订阅',
@@ -245,7 +245,7 @@ export function registerCommands(ctx: Context, config: Config) {
         ].join('\n')
       })
 
-      return [`当前频道推送状态 (共 ${subs.length} 条):`, '', ...lines].join('\n')
+      return [`当前频道推送状态（共 ${subs.length} 个应用）:`, '', ...lines].join('\n')
     })
 
   // 推送测试
