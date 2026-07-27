@@ -1,14 +1,17 @@
-# @anyul/koishi-plugin-gotify-push
+# koishi-plugin-gotify-push
 
-Koishi Gotify 推送插件 — 将群聊/私聊消息实时推送到 Gotify 服务器。
+Koishi Gotify 推送插件 — 将群聊/私聊消息实时推送到 Gotify 服务器，同时支持从 Gotify 接收消息推送到 Koishi 频道。
 
 ## 功能特点
 
 - **多服务器多频道**：支持配置多个 Gotify 服务器，每个服务器可配置多个应用/频道
+- **一个频道绑定多个 app**：同一个群/私聊可同时推送/监听多个 Gotify 应用，互不覆盖
+- **双向消息流**：正向推送（Koishi → Gotify）+ 反向监听（Gotify → Koishi，WebSocket 实时）
 - **群聊/私聊推送**：支持将群聊和私聊消息推送到指定的 Gotify 应用
-- **指令控制**：通过聊天指令开启/关闭推送，无需修改插件配置
+- **指令控制**：通过聊天指令开启/关闭推送与监听，无需修改插件配置
 - **权限管控**：所有指令需要管理员权限（authority ≥ 2），删除操作需要主人权限（authority ≥ 3）
 - **自定义格式**：支持自定义推送标题和内容的格式模板
+- **图片嵌入**：自动下载图片并嵌入推送（支持代理）
 - **消息过滤**：自动过滤机器人自身的消息，避免循环推送
 
 ## 配置
@@ -50,28 +53,42 @@ Koishi Gotify 推送插件 — 将群聊/私聊消息实时推送到 Gotify 服�
 
 ## 命令
 
+### 推送命令（Koishi → Gotify）
+
 | 命令 | 说明 | 权限 |
 |------|------|------|
 | `gotify开启推送 <服务器名> <应用名>` | 开启当前频道推送 | 2 |
-| `gotify关闭推送` | 关闭当前频道推送 | 2 |
-| `gotify删除推送` | 删除当前频道推送配置 | 3 |
+| `gotify关闭推送 <应用名>\|all` | 关闭指定应用推送（all=全部） | 2 |
+| `gotify删除推送 <应用名>\|all` | 删除指定应用推送配置（all=全部） | 3 |
 | `gotify推送状态` | 查看当前频道推送状态 | 2 |
 | `gotify推送测试 [消息]` | 测试推送功能 | 2 |
 | `gotify推送列表` | 查看所有推送订阅 | 3 |
 | `gotify服务器列表` | 查看已配置的服务器 | 2 |
 
+### 监听命令（Gotify → Koishi）
+
+需在服务器配置中填写 Client Token 才能监听该服务器的消息。
+
+| 命令 | 说明 | 权限 |
+|------|------|------|
+| `gotify监听开启 <服务器名> <应用名>` | 绑定当前频道到 Gotify 应用 | 2 |
+| `gotify监听关闭 <应用名>\|all` | 关闭指定应用监听（all=全部） | 2 |
+| `gotify监听删除 <应用名>\|all` | 删除指定应用监听配置（all=全部） | 3 |
+| `gotify监听状态` | 查看当前频道监听状态 | 2 |
+| `gotify监听列表` | 查看所有监听绑定 | 3 |
+
 ## 使用流程
 
 1. 在插件设置中配置 Gotify 服务器和应用
 2. 在目标群聊中发送 `gotify服务器列表` 查看可用配置
-3. 发送 `gotify开启推送 my-gotify qq-group` 开启推送
+3. 发送 `gotify开启推送 my-gotify qq-group` 开启推送（可多次执行绑定多个 app）
 4. 发送 `gotify推送测试` 验证推送是否正常
-5. 发送 `gotify推送状态` 查看当前状态
+5. 发送 `gotify推送状态` 查看当前所有绑定
 
 ## 安装
 
 ```bash
-npm install @anyul/koishi-plugin-gotify-push
+npm install koishi-plugin-gotify-push
 ```
 
 在 Koishi 控制台中启用插件并配置服务器信息。
