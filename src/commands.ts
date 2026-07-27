@@ -118,33 +118,47 @@ export function registerCommands(ctx: Context, config: Config) {
     })
 
   // 关闭推送
-  ctx.command('gotify关闭推送', '关闭当前频道的推送', { authority: 2 })
+  ctx.command('gotify关闭推送 <appName:string>', '关闭当前频道指定应用的推送（传 all 关闭全部）', { authority: 2 })
     .alias('gotify关闭')
-    .action(async ({ session }) => {
+    .action(async ({ session }, appName) => {
       if (!session) return '无法获取会话信息'
+      if (!appName) {
+        return '用法: gotify关闭推送 <应用名|all>\n\n使用 gotify推送状态 查看当前频道已绑定的应用'
+      }
 
+      if (appName === 'all') {
+        const enabledSubs = await ctx.database.get('gotify_subscription', {
+          platform: session.platform,
+          channelId: session.channelId,
+          enabled: true,
+        })
+        if (enabledSubs.length === 0) {
+          return '当前频道没有已开启的推送绑定'
+        }
+        for (const sub of enabledSubs) {
+          await ctx.database.set('gotify_subscription', sub.id, { enabled: false })
+        }
+        return `✅ 已关闭当前频道全部 ${enabledSubs.length} 个推送绑定`
+      }
+
+      // 精确匹配 app
       const subs = await ctx.database.get('gotify_subscription', {
         platform: session.platform,
         channelId: session.channelId,
+        appName,
       })
-
       if (subs.length === 0) {
-        return '当前频道未配置推送\n使用 gotify开启推送 <服务器名> <应用名> 来开启'
+        const allSubs = await ctx.database.get('gotify_subscription', {
+          platform: session.platform,
+          channelId: session.channelId,
+        })
+        const bound = allSubs.map((s) => s.appName).join(', ') || '无'
+        return `当前频道未绑定应用 "${appName}"\n已绑定的应用: ${bound}`
       }
-
-      const disabled = subs.filter((s) => !s.enabled)
-      if (disabled.length === subs.length) {
-        return '当前频道推送已处于关闭状态'
-      }
-
-      // 关闭所有该频道的订阅
       for (const sub of subs) {
-        if (sub.enabled) {
-          await ctx.database.set('gotify_subscription', sub.id, { enabled: false })
-        }
+        await ctx.database.set('gotify_subscription', sub.id, { enabled: false })
       }
-
-      return '✅ 已关闭当前频道推送\n使用 gotify开启推送 可重新开启'
+      return `✅ 已关闭 ${appName} 的推送`
     })
 
   // 删除推送配置

@@ -20,7 +20,7 @@ describe('registerCommands', () => {
 
     const registered = ctx.command.mock.calls.map((c: any[]) => c[0])
     expect(registered).toContain('gotify开启推送 <serverName:string> <appName:string>')
-    expect(registered).toContain('gotify关闭推送')
+    expect(registered).toContain('gotify关闭推送 <appName:string>')
     expect(registered).toContain('gotify删除推送')
     expect(registered).toContain('gotify推送状态')
     expect(registered).toContain('gotify推送测试 [message:text]')
@@ -41,7 +41,7 @@ describe('registerCommands', () => {
     }
 
     expect(findAuth('gotify开启推送 <serverName:string> <appName:string>')).toBe(2)
-    expect(findAuth('gotify关闭推送')).toBe(2)
+    expect(findAuth('gotify关闭推送 <appName:string>')).toBe(2)
     expect(findAuth('gotify删除推送')).toBe(3)
     expect(findAuth('gotify推送状态')).toBe(2)
     expect(findAuth('gotify推送测试 [message:text]')).toBe(2)
@@ -237,7 +237,7 @@ describe('gotify开启推送', () => {
 // ─── gotify关闭推送 ────────────────────────────────────────────
 
 describe('gotify关闭推送', () => {
-  it('应将所有该频道的订阅设置为 disabled', async () => {
+  it('传 all 时应关闭当前频道所有已开启的订阅', async () => {
     const config = makeConfig()
     const db = makeDb()
     db.rows.push(
@@ -248,26 +248,64 @@ describe('gotify关闭推送', () => {
     registerCommands(ctx, config)
 
     const session = makeSession()
-    const cmd = findCommand(ctx, 'gotify关闭推送')
-    const result = await cmd.action({ session, options: {} })
+    const cmd = findCommand(ctx, 'gotify关闭推送 <appName:string>')
+    const result = await cmd.action({ session, options: {} }, 'all')
 
-    expect(result).toContain('已关闭当前频道推送')
+    expect(result).toContain('已关闭当前频道全部')
+    expect(result).toContain('2')
     expect(db.set).toHaveBeenCalledTimes(2)
+    expect(db.rows.every((r) => !r.enabled)).toBe(true)
   })
 
-  it('无订阅时应提示', async () => {
+  it('传精确 app 名时应只关闭匹配的订阅', async () => {
+    const config = makeConfig()
+    const db = makeDb()
+    db.rows.push(
+      { id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() },
+      { id: 2, platform: 'onebot', channelId: 'group-1', serverName: 'cloud', appName: 'alerts', enabled: true, scope: 'group', createdAt: new Date() },
+    )
+    const ctx = makeCtx({ db })
+    registerCommands(ctx, config)
+
+    const session = makeSession()
+    const cmd = findCommand(ctx, 'gotify关闭推送 <appName:string>')
+    const result = await cmd.action({ session, options: {} }, 'alerts')
+
+    expect(result).toContain('已关闭 alerts')
+    expect(db.set).toHaveBeenCalledTimes(1)
+    expect(db.rows[0].enabled).toBe(true)
+    expect(db.rows[1].enabled).toBe(false)
+  })
+
+  it('缺参数时应提示用法', async () => {
     const config = makeConfig()
     const ctx = makeCtx({ db: makeDb() })
     registerCommands(ctx, config)
 
     const session = makeSession()
-    const cmd = findCommand(ctx, 'gotify关闭推送')
-    const result = await cmd.action({ session, options: {} })
+    const cmd = findCommand(ctx, 'gotify关闭推送 <appName:string>')
+    const result = await cmd.action({ session, options: {} }, '')
 
-    expect(result).toContain('当前频道未配置推送')
+    expect(result).toContain('用法: gotify关闭推送')
+    expect(result).toContain('<应用名|all>')
   })
 
-  it('所有订阅都已禁用时应提示', async () => {
+  it('app 名未绑定时应提示并列出已绑定应用', async () => {
+    const config = makeConfig()
+    const db = makeDb()
+    db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
+    const ctx = makeCtx({ db })
+    registerCommands(ctx, config)
+
+    const session = makeSession()
+    const cmd = findCommand(ctx, 'gotify关闭推送 <appName:string>')
+    const result = await cmd.action({ session, options: {} }, 'alerts')
+
+    expect(result).toContain('未绑定应用 "alerts"')
+    expect(result).toContain('qq-group')
+  })
+
+  it('all 时若无已开启订阅应提示', async () => {
     const config = makeConfig()
     const db = makeDb()
     db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: false, scope: 'group', createdAt: new Date() })
@@ -275,10 +313,10 @@ describe('gotify关闭推送', () => {
     registerCommands(ctx, config)
 
     const session = makeSession()
-    const cmd = findCommand(ctx, 'gotify关闭推送')
-    const result = await cmd.action({ session, options: {} })
+    const cmd = findCommand(ctx, 'gotify关闭推送 <appName:string>')
+    const result = await cmd.action({ session, options: {} }, 'all')
 
-    expect(result).toContain('已处于关闭状态')
+    expect(result).toContain('没有已开启')
     expect(db.set).not.toHaveBeenCalled()
   })
 })
