@@ -218,7 +218,7 @@ export function registerListenerCommands(ctx: Context, config: Config) {
         ].join('\n')
       })
 
-      return [`当前频道监听状态 (共 ${listeners.length} 条):`, '', ...lines].join('\n')
+      return [`当前频道监听状态（共 ${listeners.length} 个应用）:`, '', ...lines].join('\n')
     })
 
   // 监听列表（全局）
