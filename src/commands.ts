@@ -62,9 +62,10 @@ export function registerCommands(ctx: Context, config: Config) {
       const scope = session.guildId ? 'group' : 'private'
       const scopeLabel = scope === 'group' ? '群聊' : '私聊'
 
-      // 查重：同一频道 + 同一 server + 同一 app
+      // 查重：同一 bot + 频道 + server + app
       const existing = await ctx.database.get('gotify_subscription', {
         platform: session.platform,
+        selfId: session.selfId,
         channelId: session.channelId,
         serverName,
         appName,
@@ -256,11 +257,13 @@ export function registerCommands(ctx: Context, config: Config) {
 
       const subs = await ctx.database.get('gotify_subscription', {
         platform: session.platform,
+        selfId: session.selfId,
         channelId: session.channelId,
+        enabled: true,
       })
 
       if (subs.length === 0) {
-        return '当前频道未配置推送\n使用 gotify开启推送 <服务器名> <应用名> 来开启'
+        return '当前频道没有已开启的推送绑定\n使用 gotify开启推送 <服务器名> <应用名> 来开启'
       }
 
       const results: string[] = []

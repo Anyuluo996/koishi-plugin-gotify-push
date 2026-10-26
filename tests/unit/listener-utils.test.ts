@@ -19,6 +19,13 @@ function makeConfig(overrides: Partial<Config> = {}): Config {
     listenFormat: '[{appName}] {title}\n{message}',
     listenMaxBackoff: 60,
     listenDedupeSize: 200,
+    listenHeartbeatInterval: 30,
+    listenHeartbeatTimeout: 90,
+    listenBackfill: true,
+    listenBackfillLimit: 50,
+    listenBackfillWindow: 24,
+    listenReconcileInterval: 30,
+    listenHistoryRetention: 7,
     ...overrides,
   }
 }

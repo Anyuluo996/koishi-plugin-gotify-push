@@ -6,6 +6,20 @@ import { extractImageUrls, downloadImages, buildGotifyExtras, buildMarkdownMessa
 
 const logger = new Logger('gotify-push')
 
+/** gotify_subscription 表的行 */
+interface SubRow {
+  id: number
+  platform: string
+  selfId: string
+  channelId: string
+  guildId: string
+  serverName: string
+  appName: string
+  enabled: boolean
+  scope: string
+  createdAt: Date
+}
+
 /** 注册消息转发中间件 */
 export function registerMiddleware(ctx: Context, config: Config) {
   ctx.middleware(async (session, next) => {
@@ -25,11 +39,12 @@ async function forwardMessage(ctx: Context, config: Config, session: Session): P
     return
   }
 
-  // 查询当前频道是否有启用的推送订阅
-  let subs: any[] = []
+  // 查询当前频道是否有启用的推送订阅（含 selfId，同群多 bot 时各自独立）
+  let subs: SubRow[]
   try {
     subs = await ctx.database.get('gotify_subscription', {
       platform: session.platform,
+      selfId: session.selfId,
       channelId: session.channelId,
       enabled: true,
     })

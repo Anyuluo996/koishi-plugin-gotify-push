@@ -1,8 +1,26 @@
 import { registerListenerCommands } from '../../src/listener-commands'
 import { makeConfig, makeDb, makeSession, makeCtx, findCommand } from './_helpers'
 
+// 监听开启现在会拉取 /application 解析 appid，mock 掉网络
+const originalFetch = global.fetch
+const fetchMock = jest.fn(async (url: any) => ({
+  ok: true,
+  status: 200,
+  statusText: 'OK',
+  json: async () => [{ id: 7, name: 'qq-group', token: 'TOKEN_HOME' }],
+  text: async () => '',
+}))
+
+beforeAll(() => {
+  global.fetch = fetchMock as any
+})
+
+afterAll(() => {
+  global.fetch = originalFetch
+})
+
 describe('gotify监听开启', () => {
-  it('成功创建新监听绑定', async () => {
+  it('成功创建新监听绑定（含 appid 解析）', async () => {
     const config = makeConfig({
       servers: [
         { name: 'home', url: 'https://gotify.home.local', defaultPriority: 5, clientToken: 'CLIENT_HOME' },
@@ -23,11 +41,13 @@ describe('gotify监听开启', () => {
     expect(db.rows).toHaveLength(1)
     expect(db.rows[0]).toMatchObject({
       platform: 'onebot',
+      selfId: 'bot-1',
       channelId: 'group-1',
       serverName: 'home',
       appName: 'qq-group',
       scope: 'group',
       enabled: true,
+      appid: 7, // 按配置 token 解析出的 Gotify 应用 ID
     })
   })
 
@@ -41,6 +61,7 @@ describe('gotify监听开启', () => {
     db.rows.push({
       id: 1,
       platform: 'onebot',
+      selfId: 'bot-1',
       channelId: 'group-1',
       serverName: 'home',
       appName: 'qq-group',
@@ -60,6 +81,45 @@ describe('gotify监听开启', () => {
     expect(db.rows[0]).toMatchObject({ id: 1, enabled: true })
   })
 
+  it('重新开启时 appid 解析失败不降级已有 appid', async () => {
+    const config = makeConfig({
+      servers: [
+        { name: 'home', url: 'https://gotify.home.local', defaultPriority: 5, clientToken: 'CLIENT_HOME' },
+      ],
+    })
+    const db = makeDb()
+    db.rows.push({
+      id: 1,
+      platform: 'onebot',
+      selfId: 'bot-1',
+      channelId: 'group-1',
+      serverName: 'home',
+      appName: 'qq-group',
+      appid: 7, // 之前已回填
+      enabled: false,
+      scope: 'group',
+      createdAt: new Date(),
+    })
+    const ctx = makeCtx({ db })
+    registerListenerCommands(ctx, config)
+
+    // /application 本次拉取失败
+    fetchMock.mockImplementationOnce(async (): Promise<any> => ({
+      ok: false,
+      status: 503,
+      statusText: 'Service Unavailable',
+      json: async () => ({}),
+      text: async () => '',
+    }))
+
+    const session = makeSession()
+    const cmd = findCommand(ctx, 'gotify监听开启 <serverName:string> <appName:string>')
+    const result = await cmd.action({ session, options: {} }, 'home', 'qq-group')
+
+    expect(result).toContain('已重新开启')
+    expect(db.rows[0]).toMatchObject({ enabled: true, appid: 7 }) // 保留原 appid
+  })
+
   it('同一对 server+app 已存在（已开启）时应提示无需重复绑定', async () => {
     const config = makeConfig({
       servers: [
@@ -70,6 +130,7 @@ describe('gotify监听开启', () => {
     db.rows.push({
       id: 1,
       platform: 'onebot',
+      selfId: 'bot-1',
       channelId: 'group-1',
       serverName: 'home',
       appName: 'qq-group',
@@ -135,8 +196,8 @@ describe('gotify监听关闭', () => {
     const config = makeConfig()
     const db = makeDb()
     db.rows.push(
-      { id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() },
-      { id: 2, platform: 'onebot', channelId: 'group-1', serverName: 'cloud', appName: 'alerts', enabled: true, scope: 'group', createdAt: new Date() },
+      { id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() },
+      { id: 2, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'cloud', appName: 'alerts', enabled: true, scope: 'group', createdAt: new Date() },
     )
     const ctx = makeCtx({ db })
     registerListenerCommands(ctx, config)
@@ -154,8 +215,8 @@ describe('gotify监听关闭', () => {
     const config = makeConfig()
     const db = makeDb()
     db.rows.push(
-      { id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() },
-      { id: 2, platform: 'onebot', channelId: 'group-1', serverName: 'cloud', appName: 'alerts', enabled: true, scope: 'group', createdAt: new Date() },
+      { id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() },
+      { id: 2, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'cloud', appName: 'alerts', enabled: true, scope: 'group', createdAt: new Date() },
     )
     const ctx = makeCtx({ db })
     registerListenerCommands(ctx, config)
@@ -185,7 +246,7 @@ describe('gotify监听关闭', () => {
   it('app 名未绑定时应提示并列出已绑定应用', async () => {
     const config = makeConfig()
     const db = makeDb()
-    db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
+    db.rows.push({ id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
     const ctx = makeCtx({ db })
     registerListenerCommands(ctx, config)
 
@@ -205,8 +266,8 @@ describe('gotify监听删除', () => {
     const config = makeConfig()
     const db = makeDb()
     db.rows.push(
-      { id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() },
-      { id: 2, platform: 'onebot', channelId: 'group-1', serverName: 'cloud', appName: 'alerts', enabled: true, scope: 'group', createdAt: new Date() },
+      { id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() },
+      { id: 2, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'cloud', appName: 'alerts', enabled: true, scope: 'group', createdAt: new Date() },
     )
     const ctx = makeCtx({ db })
     registerListenerCommands(ctx, config)
@@ -223,8 +284,8 @@ describe('gotify监听删除', () => {
     const config = makeConfig()
     const db = makeDb()
     db.rows.push(
-      { id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() },
-      { id: 2, platform: 'onebot', channelId: 'group-1', serverName: 'cloud', appName: 'alerts', enabled: true, scope: 'group', createdAt: new Date() },
+      { id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() },
+      { id: 2, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'cloud', appName: 'alerts', enabled: true, scope: 'group', createdAt: new Date() },
     )
     const ctx = makeCtx({ db })
     registerListenerCommands(ctx, config)
@@ -249,5 +310,130 @@ describe('gotify监听删除', () => {
 
     expect(result).toContain('用法: gotify监听删除')
     expect(result).toContain('<应用名|all>')
+  })
+})
+
+describe('gotify历史', () => {
+  function seedHistory(db: ReturnType<typeof makeDb>, count: number) {
+    for (let i = 1; i <= count; i++) {
+      db.rows.push({
+        id: i,
+        msgId: 1000 + i,
+        serverName: 'home',
+        appid: 42,
+        appName: i === 1 ? '' : '网盘推送',
+        title: `标题${i}`,
+        message: `内容${i}，这是一条比较长的消息内容用于摘要测试`,
+        extras: '',
+        priority: 5,
+        date: new Date(Date.now() - i * 60000).toISOString(),
+        deliveredCount: i === 1 ? 0 : 2,
+        createdAt: new Date(),
+      })
+    }
+  }
+
+  it('默认显示第一页历史，含应用名/标题/摘要/投递情况', async () => {
+    const db = makeDb()
+    seedHistory(db, 3)
+    const ctx = makeCtx({ db })
+    registerListenerCommands(ctx, makeConfig())
+
+    const cmd = findCommand(ctx, 'gotify历史 [page:number]')
+    const result = await cmd.action({ session: makeSession(), options: {} }, undefined)
+
+    expect(result).toContain('推送历史（第 1 页')
+    expect(result).toContain('[网盘推送] 标题2')
+    expect(result).toContain('已推送 2 个频道')
+    expect(result).toContain('未推送(无绑定频道)')
+    expect(result).toContain('未知应用(appid:42)')
+  })
+
+  it('无记录时提示等待推送', async () => {
+    const ctx = makeCtx({ db: makeDb() })
+    registerListenerCommands(ctx, makeConfig())
+
+    const cmd = findCommand(ctx, 'gotify历史 [page:number]')
+    const result = await cmd.action({ session: makeSession(), options: {} }, undefined)
+
+    expect(result).toContain('暂无推送历史')
+  })
+
+  it('超出范围的页码提示已到最后一页', async () => {
+    const db = makeDb()
+    seedHistory(db, 2)
+    const ctx = makeCtx({ db })
+    registerListenerCommands(ctx, makeConfig())
+
+    const cmd = findCommand(ctx, 'gotify历史 [page:number]')
+    const result = await cmd.action({ session: makeSession(), options: {} }, 5)
+
+    expect(result).toContain('第 5 页不存在')
+  })
+
+  it('非法页码（NaN）回落到第 1 页', async () => {
+    const db = makeDb()
+    seedHistory(db, 2)
+    const ctx = makeCtx({ db })
+    registerListenerCommands(ctx, makeConfig())
+
+    const cmd = findCommand(ctx, 'gotify历史 [page:number]')
+    const result = await cmd.action({ session: makeSession(), options: {} }, NaN)
+
+    expect(result).toContain('第 1 页')
+    expect(result).toContain('标题1')
+  })
+
+  it('查询失败时返回错误信息', async () => {
+    const db = makeDb()
+    db.get = jest.fn(async () => {
+      throw new Error('db down')
+    }) as any
+    const ctx = makeCtx({ db })
+    registerListenerCommands(ctx, makeConfig())
+
+    const cmd = findCommand(ctx, 'gotify历史 [page:number]')
+    const result = await cmd.action({ session: makeSession(), options: {} }, 1)
+
+    expect(result).toContain('查询历史记录失败')
+    expect(result).toContain('db down')
+  })
+})
+
+describe('gotify历史清理', () => {
+  it('执行清理并汇报结果', async () => {
+    const db = makeDb()
+    const removeCalls: any[] = []
+    db.remove = jest.fn(async (table: string, query: any) => {
+      removeCalls.push({ table, query })
+      return table === 'gotify_history' ? 4 : 6
+    }) as any
+    const ctx = makeCtx({ db })
+    const config = makeConfig({ listenHistoryRetention: 7, listenBackfillWindow: 24 })
+    registerListenerCommands(ctx, config)
+
+    const cmd = findCommand(ctx, 'gotify历史清理')
+    const result = await cmd.action({ session: makeSession(), options: {} })
+
+    expect(result).toContain('清理完成')
+    expect(result).toContain('保留窗口: 7 天')
+    expect(result).toContain('清除推送历史: 4 条')
+    expect(result).toContain('清除投递记录: 6 条')
+    expect(removeCalls.map((c) => c.table)).toEqual(['gotify_history', 'gotify_delivery'])
+  })
+
+  it('清理异常时返回失败信息', async () => {
+    const db = makeDb()
+    db.remove = jest.fn(async () => {
+      throw new Error('boom')
+    }) as any
+    const ctx = makeCtx({ db })
+    registerListenerCommands(ctx, makeConfig())
+
+    const cmd = findCommand(ctx, 'gotify历史清理')
+    const result = await cmd.action({ session: makeSession(), options: {} })
+
+    expect(result).toContain('清理失败')
+    expect(result).toContain('boom')
   })
 })

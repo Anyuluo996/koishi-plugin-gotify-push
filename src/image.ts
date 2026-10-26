@@ -121,11 +121,19 @@ function guessMimeType(url: string, contentType?: string): string {
   return (extMatch && extMap[extMatch[1].toLowerCase()]) || 'image/jpeg'
 }
 
-/** 创建带代理或不带代理的 fetch dispatcher */
-async function createDispatcher(proxyUrl: string): Promise<any> {
-  // undici 随 Node.js 18+ 一起安装
-  const { ProxyAgent } = await import('undici')
-  return new ProxyAgent(proxyUrl)
+/** 代理 dispatcher 缓存（同一代理地址复用实例，失败时移除以便重试） */
+const proxyAgentCache = new Map<string, Promise<any>>()
+
+/** 创建（或复用）带代理的 fetch dispatcher */
+function getProxyDispatcher(proxyUrl: string): Promise<any> {
+  let agent = proxyAgentCache.get(proxyUrl)
+  if (!agent) {
+    // undici 随 Node.js 18+ 一起安装
+    agent = import('undici').then(({ ProxyAgent }) => new ProxyAgent(proxyUrl))
+    proxyAgentCache.set(proxyUrl, agent)
+    agent.catch(() => proxyAgentCache.delete(proxyUrl))
+  }
+  return agent
 }
 
 /**
@@ -142,10 +150,10 @@ export async function downloadImage(url: string, config: Config): Promise<Downlo
       headers: getCDNHeaders(url),
     }
 
-    // 如果配置了代理，尝试使用 undici ProxyAgent
+    // 如果配置了代理，尝试使用 undici ProxyAgent（按代理地址复用）
     if (config.imageProxy) {
       try {
-        fetchOptions.dispatcher = await createDispatcher(config.imageProxy)
+        fetchOptions.dispatcher = await getProxyDispatcher(config.imageProxy)
       } catch (err) {
         logger.warn(`代理初始化失败，将使用直连: ${(err as Error).message}`)
       }

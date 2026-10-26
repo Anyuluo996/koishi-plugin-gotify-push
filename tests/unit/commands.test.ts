@@ -70,6 +70,7 @@ describe('gotify开启推送', () => {
     expect(db.rows).toHaveLength(1)
     expect(db.rows[0]).toMatchObject({
       platform: 'onebot',
+      selfId: 'bot-1',
       channelId: 'group-1',
       serverName: 'home',
       appName: 'qq-group',
@@ -98,6 +99,7 @@ describe('gotify开启推送', () => {
     db.rows.push({
       id: 1,
       platform: 'onebot',
+      selfId: 'bot-1',
       channelId: 'group-1',
       serverName: 'home',
       appName: 'qq-group',
@@ -131,6 +133,7 @@ describe('gotify开启推送', () => {
     db.rows.push({
       id: 1,
       platform: 'onebot',
+      selfId: 'bot-1',
       channelId: 'group-1',
       serverName: 'home',
       appName: 'qq-group',
@@ -241,8 +244,8 @@ describe('gotify关闭推送', () => {
     const config = makeConfig()
     const db = makeDb()
     db.rows.push(
-      { id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() },
-      { id: 2, platform: 'onebot', channelId: 'group-1', serverName: 'cloud', appName: 'alerts', enabled: true, scope: 'group', createdAt: new Date() },
+      { id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() },
+      { id: 2, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'cloud', appName: 'alerts', enabled: true, scope: 'group', createdAt: new Date() },
     )
     const ctx = makeCtx({ db })
     registerCommands(ctx, config)
@@ -261,8 +264,8 @@ describe('gotify关闭推送', () => {
     const config = makeConfig()
     const db = makeDb()
     db.rows.push(
-      { id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() },
-      { id: 2, platform: 'onebot', channelId: 'group-1', serverName: 'cloud', appName: 'alerts', enabled: true, scope: 'group', createdAt: new Date() },
+      { id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() },
+      { id: 2, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'cloud', appName: 'alerts', enabled: true, scope: 'group', createdAt: new Date() },
     )
     const ctx = makeCtx({ db })
     registerCommands(ctx, config)
@@ -293,7 +296,7 @@ describe('gotify关闭推送', () => {
   it('app 名未绑定时应提示并列出已绑定应用', async () => {
     const config = makeConfig()
     const db = makeDb()
-    db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
+    db.rows.push({ id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
     const ctx = makeCtx({ db })
     registerCommands(ctx, config)
 
@@ -308,7 +311,7 @@ describe('gotify关闭推送', () => {
   it('all 时若无已开启订阅应提示', async () => {
     const config = makeConfig()
     const db = makeDb()
-    db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: false, scope: 'group', createdAt: new Date() })
+    db.rows.push({ id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: false, scope: 'group', createdAt: new Date() })
     const ctx = makeCtx({ db })
     registerCommands(ctx, config)
 
@@ -328,8 +331,8 @@ describe('gotify删除推送', () => {
     const config = makeConfig()
     const db = makeDb()
     db.rows.push(
-      { id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() },
-      { id: 2, platform: 'onebot', channelId: 'group-1', serverName: 'cloud', appName: 'alerts', enabled: true, scope: 'group', createdAt: new Date() },
+      { id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() },
+      { id: 2, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'cloud', appName: 'alerts', enabled: true, scope: 'group', createdAt: new Date() },
     )
     const ctx = makeCtx({ db })
     registerCommands(ctx, config)
@@ -347,8 +350,8 @@ describe('gotify删除推送', () => {
     const config = makeConfig()
     const db = makeDb()
     db.rows.push(
-      { id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() },
-      { id: 2, platform: 'onebot', channelId: 'group-1', serverName: 'cloud', appName: 'alerts', enabled: true, scope: 'group', createdAt: new Date() },
+      { id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() },
+      { id: 2, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'cloud', appName: 'alerts', enabled: true, scope: 'group', createdAt: new Date() },
     )
     const ctx = makeCtx({ db })
     registerCommands(ctx, config)
@@ -378,7 +381,7 @@ describe('gotify删除推送', () => {
   it('app 名未绑定时应提示并列出已绑定应用', async () => {
     const config = makeConfig()
     const db = makeDb()
-    db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
+    db.rows.push({ id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
     const ctx = makeCtx({ db })
     registerCommands(ctx, config)
 
@@ -401,6 +404,7 @@ describe('gotify推送状态', () => {
     db.rows.push({
       id: 1,
       platform: 'onebot',
+      selfId: 'bot-1',
       channelId: 'group-1',
       serverName: 'home',
       appName: 'qq-group',
@@ -427,6 +431,7 @@ describe('gotify推送状态', () => {
     db.rows.push({
       id: 1,
       platform: 'onebot',
+      selfId: 'bot-1',
       channelId: 'group-1',
       serverName: 'deleted-server',
       appName: 'qq-group',
@@ -484,7 +489,7 @@ describe('gotify推送测试', () => {
   it('应使用默认测试消息', async () => {
     const config = makeConfig()
     const db = makeDb()
-    db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
+    db.rows.push({ id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
     const ctx = makeCtx({ db })
     registerCommands(ctx, config)
 
@@ -502,7 +507,7 @@ describe('gotify推送测试', () => {
   it('应使用自定义消息', async () => {
     const config = makeConfig()
     const db = makeDb()
-    db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
+    db.rows.push({ id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
     const ctx = makeCtx({ db })
     registerCommands(ctx, config)
 
@@ -517,7 +522,7 @@ describe('gotify推送测试', () => {
   it('服务器缺失时应在结果中提示', async () => {
     const config = makeConfig()
     const db = makeDb()
-    db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'missing', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
+    db.rows.push({ id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'missing', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
     const ctx = makeCtx({ db })
     registerCommands(ctx, config)
 
@@ -531,7 +536,7 @@ describe('gotify推送测试', () => {
   it('应用缺失时应在结果中提示', async () => {
     const config = makeConfig()
     const db = makeDb()
-    db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'missing', enabled: true, scope: 'group', createdAt: new Date() })
+    db.rows.push({ id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'missing', enabled: true, scope: 'group', createdAt: new Date() })
     const ctx = makeCtx({ db })
     registerCommands(ctx, config)
 
@@ -551,7 +556,7 @@ describe('gotify推送测试', () => {
     const cmd = findCommand(ctx, 'gotify推送测试 [message:text]')
     const result = await cmd.action({ session, options: {} })
 
-    expect(result).toContain('当前频道未配置推送')
+    expect(result).toContain('当前频道没有已开启的推送绑定')
   })
 
   it('推送失败时应显示 ❌', async () => {
@@ -564,7 +569,7 @@ describe('gotify推送测试', () => {
 
     const config = makeConfig()
     const db = makeDb()
-    db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
+    db.rows.push({ id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
     const ctx = makeCtx({ db })
     registerCommands(ctx, config)
 
@@ -583,8 +588,8 @@ describe('gotify推送列表', () => {
     const config = makeConfig()
     const db = makeDb()
     db.rows.push(
-      { id: 1, platform: 'onebot', channelId: 'g1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() },
-      { id: 2, platform: 'onebot', channelId: 'g2', serverName: 'cloud', appName: 'alerts', enabled: false, scope: 'group', createdAt: new Date() },
+      { id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'g1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() },
+      { id: 2, platform: 'onebot', selfId: 'bot-1', channelId: 'g2', serverName: 'cloud', appName: 'alerts', enabled: false, scope: 'group', createdAt: new Date() },
     )
     const ctx = makeCtx({ db })
     registerCommands(ctx, config)

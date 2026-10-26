@@ -24,6 +24,13 @@ export function makeConfig(overrides: Partial<Config> = {}): Config {
     listenFormat: '[{appName}] {title}\n{message}',
     listenMaxBackoff: 60,
     listenDedupeSize: 200,
+    listenHeartbeatInterval: 30,
+    listenHeartbeatTimeout: 90,
+    listenBackfill: true,
+    listenBackfillLimit: 50,
+    listenBackfillWindow: 24,
+    listenReconcileInterval: 30,
+    listenHistoryRetention: 7,
     ...overrides,
   }
 }
@@ -41,11 +48,23 @@ export function makeDb() {
   const db = {
     rows,
     autoInc: () => autoInc++,
-    get: jest.fn(async (table: string, query: any) => {
+    get: jest.fn(async (table: string, query: any, options?: any) => {
       lastQuery = { table, query }
-      return rows.filter((r) => {
+      let matched = rows.filter((r) => {
         return Object.keys(query).every((k) => r[k] === query[k])
       })
+      if (options?.sort) {
+        const entries = Object.entries(options.sort)
+        for (const [field, order] of entries) {
+          matched = [...matched].sort((a, b) => {
+            const cmp = a[field] === b[field] ? 0 : a[field] > b[field] ? 1 : -1
+            return order === 'desc' ? -cmp : cmp
+          })
+        }
+      }
+      if (options?.offset != null) matched = matched.slice(options.offset)
+      if (options?.limit != null) matched = matched.slice(0, options.limit)
+      return matched
     }),
     set: jest.fn(async (table: string, id: number, data: any) => {
       lastSetId = { table, id }

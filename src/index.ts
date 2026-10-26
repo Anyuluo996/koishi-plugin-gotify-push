@@ -1,9 +1,10 @@
-import { Context, Schema } from 'koishi'
+import { Context } from 'koishi'
 import { Config } from './config'
 import { registerCommands } from './commands'
 import { registerMiddleware } from './middleware'
 import { registerListener } from './listener'
 import { registerListenerCommands } from './listener-commands'
+import { cleanupHistoryTables } from './recovery'
 
 export const name = 'gotify-push'
 
@@ -15,6 +16,9 @@ export const usage = `## Gotify 消息推送插件
 - 支持多个 Gotify 服务器和多个应用/频道
 - **正向推送**（Koishi → Gotify）：群聊/私聊消息推送到 Gotify
 - **反向监听**（Gotify → Koishi）：通过 WebSocket 实时接收 Gotify 消息，路由到绑定的 Koishi 频道
+- **心跳自愈**（半开死连检测）：隧道静默断开不触发 close 事件时，靠心跳超时强制重连
+- **断线补偿**：插件关闭/断连期间的消息，重连后对比云端与本地投递记录自动补发（一个推送可对应多个群）
+- **推送历史**：记录收到的每条 Gotify 推送及投递情况，可分页查询
 - 图片下载与嵌入（代理支持）
 - 通过指令控制推送/监听开关（需管理员权限）
 
@@ -43,6 +47,8 @@ export const usage = `## Gotify 消息推送插件
 | \`gotify监听删除 <应用名>\|all\` | 删除指定应用监听配置（all=全部） | 3 (主人) |
 | \`gotify监听状态\` | 查看当前频道监听状态 | 2 (管理员) |
 | \`gotify监听列表\` | 查看所有监听绑定 | 3 (主人) |
+| \`gotify历史 [页码]\` | 查看收到的 Gotify 推送历史 | 2 (管理员) |
+| \`gotify历史清理\` | 立即清理过期的历史记录 | 3 (主人) |
 `
 
 export const inject = ['database']
@@ -71,53 +77,136 @@ declare module 'koishi' {
       guildId: string
       serverName: string
       appName: string
+      /** 绑定的 Gotify 应用 ID（0 = 旧数据未回填，按名称兜底路由） */
+      appid: number
       enabled: boolean
       scope: string
       createdAt: Date
     }
+    gotify_history: {
+      id: number
+      msgId: number
+      serverName: string
+      appid: number
+      appName: string
+      title: string
+      message: string
+      extras: string
+      priority: number
+      date: string
+      deliveredCount: number
+      createdAt: Date
+    }
+    gotify_delivery: {
+      id: number
+      msgId: number
+      serverName: string
+      appName: string
+      platform: string
+      selfId: string
+      channelId: string
+      deliveredAt: Date
+    }
+  }
+}
+
+/** 订阅/绑定表共用的字段定义（两个表结构一致） */
+const BINDING_FIELDS = {
+  id: 'unsigned',
+  platform: 'string',
+  selfId: 'string',
+  channelId: 'string',
+  guildId: 'string',
+  serverName: 'string',
+  appName: 'string',
+  enabled: 'boolean',
+  scope: 'string',
+  createdAt: 'timestamp',
+} as const
+
+const BINDING_UNIQUE = ['platform', 'selfId', 'channelId', 'serverName', 'appName'] as const
+
+/** 清理重复行（保留 id 最小的一条），为添加唯一约束做准备 */
+async function dedupeBindingRows(ctx: Context, table: 'gotify_subscription' | 'gotify_listener'): Promise<void> {
+  const rows = await ctx.database.get(table, {})
+  const seen = new Map<string, number>()
+  const dupIds: number[] = []
+  for (const row of [...rows].sort((a, b) => a.id - b.id)) {
+    const key = BINDING_UNIQUE.map((k) => row[k]).join('\u0000')
+    const firstId = seen.get(key)
+    if (firstId === undefined) {
+      seen.set(key, row.id)
+    } else {
+      // 保留启用状态：若保留行已停用而重复行启用，则把启用状态补到保留行
+      if (row.enabled && !rows.find((r) => r.id === firstId)!.enabled) {
+        await ctx.database.set(table, firstId, { enabled: true })
+      }
+      dupIds.push(row.id)
+    }
+  }
+  if (dupIds.length > 0) {
+    await ctx.database.remove(table, { id: { $in: dupIds } })
+    ctx.logger('gotify-push').info(`表 ${table}: 已清理 ${dupIds.length} 条重复绑定行`)
   }
 }
 
 export function apply(ctx: Context, config: Config) {
-  // 注册推送订阅表（Koishi → Gotify）
+  // 注册两张绑定表；unique 需在首次建表时声明（sqlite 驱动只在建表 DDL 中落实唯一约束，
+  // 对已存在的表不会补建，旧库升级由下方启动去重兜底）
+  ctx.model.extend('gotify_subscription', { ...BINDING_FIELDS }, {
+    primary: 'id',
+    autoInc: true,
+    unique: [[...BINDING_UNIQUE]],
+  })
+  ctx.model.extend('gotify_listener', { ...BINDING_FIELDS, appid: 'unsigned' }, {
+    primary: 'id',
+    autoInc: true,
+    unique: [[...BINDING_UNIQUE]],
+  })
+
+  // 注册推送历史表（收到的 Gotify 推送留档）
   ctx.model.extend(
-    'gotify_subscription',
+    'gotify_history',
     {
       id: 'unsigned',
-      platform: 'string',
-      selfId: 'string',
-      channelId: 'string',
-      guildId: 'string',
+      msgId: 'unsigned',
       serverName: 'string',
+      appid: 'unsigned',
       appName: 'string',
-      enabled: 'boolean',
-      scope: 'string',
+      title: 'string',
+      message: 'text',
+      extras: 'text',
+      priority: 'integer',
+      date: 'string',
+      deliveredCount: 'unsigned',
       createdAt: 'timestamp',
     },
     {
       primary: 'id',
       autoInc: true,
+      unique: [['serverName', 'msgId']],
+      indexes: [['createdAt']],
     },
   )
 
-  // 注册监听绑定表（Gotify → Koishi）
+  // 注册投递记录表（消息 × 频道粒度，断线补偿对照用）
   ctx.model.extend(
-    'gotify_listener',
+    'gotify_delivery',
     {
       id: 'unsigned',
+      msgId: 'unsigned',
+      serverName: 'string',
+      appName: 'string',
       platform: 'string',
       selfId: 'string',
       channelId: 'string',
-      guildId: 'string',
-      serverName: 'string',
-      appName: 'string',
-      enabled: 'boolean',
-      scope: 'string',
-      createdAt: 'timestamp',
+      deliveredAt: 'timestamp',
     },
     {
       primary: 'id',
       autoInc: true,
+      unique: [['serverName', 'msgId', 'platform', 'selfId', 'channelId']],
+      indexes: [['deliveredAt']],
     },
   )
 
@@ -132,6 +221,30 @@ export function apply(ctx: Context, config: Config) {
 
   // 注册 WebSocket 监听器（Gotify → Koishi）
   registerListener(ctx, config)
+
+  // 定期清理过期的推送历史与投递记录（保留时长 ≥ 补偿窗口）；
+  // 首次清理延迟 5 分钟，避免随插件加载立即对共享数据库做删除扫描
+  const runHistoryCleanup = () => {
+    cleanupHistoryTables(ctx.database, config)
+      .then(({ history, delivery }) => {
+        if (history > 0 || delivery > 0) {
+          ctx.logger('gotify-push').info(`历史记录清理完成：推送 ${history} 条，投递记录 ${delivery} 条`)
+        }
+      })
+      .catch((error) => {
+        ctx.logger('gotify-push').warn(`历史记录清理失败: ${(error as Error).message}`)
+      })
+  }
+  ctx.setTimeout(runHistoryCleanup, 5 * 60 * 1000)
+  ctx.setInterval(runHistoryCleanup, 24 * 3600 * 1000)
+
+  // 清理旧库中可能存在的历史重复绑定行（唯一约束对已存在的表不补建，去重兜底）。
+  // 放在所有注册之后：不因 await 延迟命令/监听器就绪，也不受插件中途卸载影响
+  dedupeBindingRows(ctx, 'gotify_subscription')
+    .then(() => dedupeBindingRows(ctx, 'gotify_listener'))
+    .catch((error) => {
+      ctx.logger('gotify-push').warn(`绑定表重复行清理失败（不影响功能）: ${(error as Error).message}`)
+    })
 
   ctx.logger('gotify-push').info('Gotify 推送插件已加载')
 }

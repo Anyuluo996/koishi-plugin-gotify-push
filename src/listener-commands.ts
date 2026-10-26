@@ -1,6 +1,7 @@
 import { Context } from 'koishi'
 import type { Config } from './config'
-import { resolveServer, resolveApp } from './gotify'
+import { fetchApplications, resolveServer, resolveApp } from './gotify'
+import { cleanupHistoryTables } from './recovery'
 
 /** 注册所有 Gotify 监听命令（Gotify → Koishi 方向） */
 export function registerListenerCommands(ctx: Context, config: Config) {
@@ -40,9 +41,17 @@ export function registerListenerCommands(ctx: Context, config: Config) {
       const scope = session.guildId ? 'group' : 'private'
       const scopeLabel = scope === 'group' ? '群聊' : '私聊'
 
-      // 查重：同一频道 + 同一 server + 同一 app
+      // 解析应用在 Gotify 侧的 appid（按 token 匹配；失败时保持原值，由旧数据兜底按名字路由）
+      let appid = 0
+      const apps = await fetchApplications(server.url, server.clientToken!)
+      if (apps !== null) {
+        appid = apps.find((a) => a.token === app.token)?.id ?? 0
+      }
+
+      // 查重：同一 bot + 频道 + server + app
       const existing = await ctx.database.get('gotify_listener', {
         platform: session.platform,
+        selfId: session.selfId,
         channelId: session.channelId,
         serverName,
         appName,
@@ -56,12 +65,14 @@ export function registerListenerCommands(ctx: Context, config: Config) {
             `使用 gotify监听状态 查看当前频道所有绑定`,
           ].join('\n')
         }
-        // 已存在但已关闭 → 重新开启
-        await ctx.database.set('gotify_listener', existing[0].id, {
+        // 已存在但已关闭 → 重新开启（appid 解析成功时刷新，失败时保留原值避免降级）
+        const reenableData: Record<string, unknown> = {
           enabled: true,
           scope,
           guildId: session.guildId || '',
-        })
+        }
+        if (appid > 0) reenableData.appid = appid
+        await ctx.database.set('gotify_listener', existing[0].id, reenableData)
         return [
           '✅ 已重新开启',
           `服务器: ${serverName}`,
@@ -78,6 +89,7 @@ export function registerListenerCommands(ctx: Context, config: Config) {
         guildId: session.guildId || '',
         serverName,
         appName,
+        appid,
         enabled: true,
         scope,
         createdAt: new Date(),
@@ -181,7 +193,6 @@ export function registerListenerCommands(ctx: Context, config: Config) {
 
   // 监听状态
   ctx.command('gotify监听状态', '查看当前频道的监听状态', { authority: 2 })
-    .alias('gotify监听状态')
     .action(async ({ session }) => {
       if (!session) return '无法获取会话信息'
 
@@ -223,7 +234,6 @@ export function registerListenerCommands(ctx: Context, config: Config) {
 
   // 监听列表（全局）
   ctx.command('gotify监听列表', '查看所有监听绑定', { authority: 3 })
-    .alias('gotify监听列表')
     .action(async ({ session }) => {
       if (!session) return '无法获取会话信息'
 
@@ -241,5 +251,93 @@ export function registerListenerCommands(ctx: Context, config: Config) {
       })
 
       return [`监听绑定列表 (共 ${listeners.length} 条, 启用 ${enabledCount} 条):`, '', ...lines].join('\n')
+    })
+
+  // 推送历史（Gotify → Koishi 收到的推送留档）
+  const HISTORY_PAGE_SIZE = 10
+
+  /** gotify_history 表的行（展示用字段子集） */
+  interface HistoryRow {
+    id: number
+    msgId: number
+    appid: number
+    appName: string
+    title: string
+    message: string
+    date: string
+    deliveredCount: number
+    createdAt: Date
+  }
+
+  ctx.command('gotify历史 [page:number]', '查看收到的 Gotify 推送历史（分页）', { authority: 2 })
+    .action(async ({ session }, page) => {
+      if (!session) return '无法获取会话信息'
+
+      // 非法/缺失页码一律回到第 1 页
+      const parsed = Number(page)
+      const pageNum = Number.isFinite(parsed) && parsed >= 1 ? Math.floor(parsed) : 1
+      const offset = (pageNum - 1) * HISTORY_PAGE_SIZE
+
+      let rows: HistoryRow[]
+      try {
+        rows = await ctx.database.get('gotify_history', {}, {
+          sort: { id: 'desc' },
+          limit: HISTORY_PAGE_SIZE + 1,
+          offset,
+        })
+      } catch (error) {
+        return `查询历史记录失败: ${(error as Error).message}`
+      }
+
+      if (rows.length === 0) {
+        return pageNum === 1
+          ? '暂无推送历史（等待 Gotify 推送到达）'
+          : `第 ${pageNum} 页不存在，已到最后一页`
+      }
+
+      const hasMore = rows.length > HISTORY_PAGE_SIZE
+      const pageRows = rows.slice(0, HISTORY_PAGE_SIZE)
+
+      const lines = pageRows.map((row, i) => {
+        const appName = row.appName || `未知应用(appid:${row.appid})`
+        const title = row.title || '(无标题)'
+        const preview = (row.message || '').replace(/\s+/g, ' ').slice(0, 40)
+        const t = Date.parse(row.date)
+        const timeLabel = Number.isFinite(t)
+          ? new Date(t).toLocaleString('zh-CN', { hour12: false })
+          : new Date(row.createdAt).toLocaleString('zh-CN', { hour12: false })
+        const deliverLabel = row.deliveredCount > 0
+          ? `已推送 ${row.deliveredCount} 个频道`
+          : '未推送(无绑定频道)'
+        return `${offset + i + 1}. [${appName}] ${title}\n   ${preview}${(row.message || '').length > 40 ? '…' : ''} | ${timeLabel} | ${deliverLabel}`
+      })
+
+      const nav: string[] = []
+      if (pageNum > 1) nav.push(`gotify历史 ${pageNum - 1} 上一页`)
+      if (hasMore) nav.push(`gotify历史 ${pageNum + 1} 下一页`)
+
+      return [
+        `推送历史（第 ${pageNum} 页，每页 ${HISTORY_PAGE_SIZE} 条）:`,
+        '',
+        ...lines,
+        ...(nav.length ? ['', `导航: ${nav.join(' | ')}`] : []),
+      ].join('\n')
+    })
+
+  // 历史清理
+  ctx.command('gotify历史清理', '立即清理过期的推送历史与投递记录', { authority: 3 })
+    .action(async () => {
+      try {
+        const { history, delivery } = await cleanupHistoryTables(ctx.database, config)
+        const days = Math.max(config.listenHistoryRetention, Math.ceil(config.listenBackfillWindow / 24))
+        return [
+          '✅ 清理完成',
+          `保留窗口: ${days} 天`,
+          `清除推送历史: ${history} 条`,
+          `清除投递记录: ${delivery} 条`,
+        ].join('\n')
+      } catch (error) {
+        return `清理失败: ${(error as Error).message}`
+      }
     })
 }

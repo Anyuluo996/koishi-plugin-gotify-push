@@ -54,6 +54,20 @@ export interface Config {
   listenMaxBackoff: number
   /** 监听去重缓存大小 */
   listenDedupeSize: number
+  /** 心跳检测间隔（秒，0 = 关闭） */
+  listenHeartbeatInterval: number
+  /** 心跳无响应判定死连的超时（秒） */
+  listenHeartbeatTimeout: number
+  /** 启用断线补偿（连接建立时对比云端消息，补发缺失推送） */
+  listenBackfill: boolean
+  /** 断线补偿单次拉取的云端消息数上限 */
+  listenBackfillLimit: number
+  /** 断线补偿窗口（小时，仅补发窗口内的消息） */
+  listenBackfillWindow: number
+  /** 定时对账间隔（分钟，0 = 关闭） */
+  listenReconcileInterval: number
+  /** 历史记录保留天数 */
+  listenHistoryRetention: number
 }
 
 export const Config: Schema<Config> = Schema.object({
@@ -104,4 +118,25 @@ export const Config: Schema<Config> = Schema.object({
   listenMaxBackoff: Schema.number().min(5).max(300).default(60).description('WebSocket 重连最大退避时间（秒）'),
 
   listenDedupeSize: Schema.number().min(50).max(1000).default(200).description('消息去重缓存大小（最近 N 条消息 ID）'),
+
+  listenHeartbeatInterval: Schema.number().min(0).max(300).default(30)
+    .description('心跳检测间隔（秒，检测半开死连，0 = 关闭。隧道静默断开不触发 close 事件时依靠它自愈）'),
+
+  listenHeartbeatTimeout: Schema.number().min(10).max(600).default(90)
+    .description('心跳无响应判定死连的超时（秒），超时强制断开并重连（自动取不小于 2 倍心跳间隔）'),
+
+  listenBackfill: Schema.boolean().default(true)
+    .description('启用断线补偿：连接建立时拉取云端消息，与本地投递记录对照，补发缺失推送（含插件关闭期间的消息）'),
+
+  listenBackfillLimit: Schema.number().min(1).max(200).default(50)
+    .description('断线补偿单次拉取的云端消息数上限（从最新往前数）'),
+
+  listenBackfillWindow: Schema.number().min(1).max(168).default(24)
+    .description('断线补偿窗口（小时），仅补发窗口内收到的消息'),
+
+  listenReconcileInterval: Schema.number().min(0).max(1440).default(30)
+    .description('定时对账间隔（分钟，0 = 关闭）：周期性对比云端与本地投递记录，补发漏推的消息'),
+
+  listenHistoryRetention: Schema.number().min(1).max(90).default(7)
+    .description('推送历史与投递记录保留天数，过期自动清理（自动取不小于补偿窗口）'),
 })

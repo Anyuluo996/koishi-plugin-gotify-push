@@ -46,7 +46,7 @@ describe('消息转发', () => {
   it('机器人自身消息应被过滤', async () => {
     const config = makeConfig({ filterBots: true })
     const db = makeDb()
-    db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
+    db.rows.push({ id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
     const ctx = makeCtx({ db })
     registerMiddleware(ctx, config)
 
@@ -64,7 +64,7 @@ describe('消息转发', () => {
   it('filterBots=false 时机器人消息也会推送', async () => {
     const config = makeConfig({ filterBots: false })
     const db = makeDb()
-    db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
+    db.rows.push({ id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
     const ctx = makeCtx({ db })
     registerMiddleware(ctx, config)
 
@@ -96,7 +96,7 @@ describe('消息转发', () => {
   it('订阅禁用时不应推送', async () => {
     const config = makeConfig()
     const db = makeDb()
-    db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: false, scope: 'group', createdAt: new Date() })
+    db.rows.push({ id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: false, scope: 'group', createdAt: new Date() })
     const ctx = makeCtx({ db })
     registerMiddleware(ctx, config)
 
@@ -113,7 +113,7 @@ describe('消息转发', () => {
   it('应推送到正确的 Gotify 服务器', async () => {
     const config = makeConfig()
     const db = makeDb()
-    db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
+    db.rows.push({ id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
     const ctx = makeCtx({ db })
     registerMiddleware(ctx, config)
 
@@ -133,7 +133,7 @@ describe('消息转发', () => {
       pushMessageFormat: '[{scope}] {username}: {content}',
     })
     const db = makeDb()
-    db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
+    db.rows.push({ id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
     const ctx = makeCtx({ db })
     registerMiddleware(ctx, config)
 
@@ -154,8 +154,8 @@ describe('消息转发', () => {
     const config = makeConfig()
     const db = makeDb()
     db.rows.push(
-      { id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() },
-      { id: 2, platform: 'onebot', channelId: 'group-1', serverName: 'cloud', appName: 'alerts', enabled: true, scope: 'group', createdAt: new Date() },
+      { id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() },
+      { id: 2, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'cloud', appName: 'alerts', enabled: true, scope: 'group', createdAt: new Date() },
     )
     const ctx = makeCtx({ db })
     registerMiddleware(ctx, config)
@@ -176,7 +176,7 @@ describe('消息转发', () => {
   it('引用的配置已删除时应跳过', async () => {
     const config = makeConfig()
     const db = makeDb()
-    db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'deleted', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
+    db.rows.push({ id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'deleted', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
     const ctx = makeCtx({ db })
     registerMiddleware(ctx, config)
 
@@ -193,7 +193,7 @@ describe('消息转发', () => {
   it('应截断过长内容', async () => {
     const config = makeConfig({ maxMessageLength: 50 })
     const db = makeDb()
-    db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
+    db.rows.push({ id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
     const ctx = makeCtx({ db })
     registerMiddleware(ctx, config)
 
@@ -212,7 +212,7 @@ describe('消息转发', () => {
   it('私聊消息应标记为私聊 scope', async () => {
     const config = makeConfig()
     const db = makeDb()
-    db.rows.push({ id: 1, platform: 'onebot', channelId: 'p1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'private', createdAt: new Date() })
+    db.rows.push({ id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'p1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'private', createdAt: new Date() })
     const ctx = makeCtx({ db })
     registerMiddleware(ctx, config)
 
@@ -252,7 +252,7 @@ describe('消息转发', () => {
   it('next() 应始终被调用（不阻塞主流程）', async () => {
     const config = makeConfig()
     const db = makeDb()
-    db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
+    db.rows.push({ id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
     const ctx = makeCtx({ db })
     registerMiddleware(ctx, config)
 
@@ -267,7 +267,7 @@ describe('消息转发', () => {
   it('应使用 username 字段（当 author 不可用时）', async () => {
     const config = makeConfig()
     const db = makeDb()
-    db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
+    db.rows.push({ id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
     const ctx = makeCtx({ db })
     registerMiddleware(ctx, config)
 
@@ -289,7 +289,7 @@ describe('消息转发', () => {
   it('应使用 userId 作为最后的 username 兜底', async () => {
     const config = makeConfig()
     const db = makeDb()
-    db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
+    db.rows.push({ id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
     const ctx = makeCtx({ db })
     registerMiddleware(ctx, config)
 
@@ -311,7 +311,7 @@ describe('消息转发', () => {
   it('应使用 channelId 作为最后的 channelName 兜底', async () => {
     const config = makeConfig()
     const db = makeDb()
-    db.rows.push({ id: 1, platform: 'onebot', channelId: 'unknown-channel', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
+    db.rows.push({ id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'unknown-channel', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
     const ctx = makeCtx({ db })
     registerMiddleware(ctx, config)
 
@@ -329,7 +329,7 @@ describe('消息转发', () => {
   it('content 为 undefined 且 plainContent 为空时不应推送', async () => {
     const config = makeConfig()
     const db = makeDb()
-    db.rows.push({ id: 1, platform: 'onebot', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
+    db.rows.push({ id: 1, platform: 'onebot', selfId: 'bot-1', channelId: 'group-1', serverName: 'home', appName: 'qq-group', enabled: true, scope: 'group', createdAt: new Date() })
     const ctx = makeCtx({ db })
     registerMiddleware(ctx, config)
 
