@@ -2,8 +2,9 @@ import { Context } from 'koishi'
 import { Config } from './config'
 import { registerCommands } from './commands'
 import { registerMiddleware } from './middleware'
-import { registerListener } from './listener'
+import { registerListener, type ListenerControl } from './listener'
 import { registerListenerCommands } from './listener-commands'
+import { registerConsole, type ConsoleControl } from './console'
 import { cleanupHistoryTables } from './recovery'
 
 export const name = 'gotify-push'
@@ -16,9 +17,10 @@ export const usage = `## Gotify 消息推送插件
 - 支持多个 Gotify 服务器和多个应用/频道
 - **正向推送**（Koishi → Gotify）：群聊/私聊消息推送到 Gotify
 - **反向监听**（Gotify → Koishi）：通过 WebSocket 实时接收 Gotify 消息，路由到绑定的 Koishi 频道
+- **控制台页面**（需安装 @koishijs/plugin-console）：实时查看群聊列表、管理推送/监听绑定、监控连接状态
 - **心跳自愈**（半开死连检测）：隧道静默断开不触发 close 事件时，靠心跳超时强制重连
 - **断线补偿**：插件关闭/断连期间的消息，重连后对比云端与本地投递记录自动补发（一个推送可对应多个群）
-- **推送历史**：记录收到的每条 Gotify 推送及投递情况，可分页查询
+- **推送历史**：记录收到的 Gotify 推送及投递情况，可分页查询
 - 图片下载与嵌入（代理支持）
 - 通过指令控制推送/监听开关（需管理员权限）
 
@@ -26,7 +28,7 @@ export const usage = `## Gotify 消息推送插件
 1. 在插件设置中添加 Gotify 服务器地址
 2. 添加对应的 Gotify 应用（含 Token）
 3. 如需监听 Gotify 消息，填写服务器的 Client Token
-4. 在目标群聊/私聊中使用命令开启推送或监听
+4. 在目标群聊/私聊中使用命令开启推送或监听；也可在控制台「Gotify 推送」页面中图形化管理
 
 ### 推送命令（Koishi → Gotify）
 | 命令 | 说明 | 权限 |
@@ -51,7 +53,12 @@ export const usage = `## Gotify 消息推送插件
 | \`gotify历史清理\` | 立即清理过期的历史记录 | 3 (主人) |
 `
 
-export const inject = ['database']
+export const inject = {
+  required: ['database'],
+  // 控制台为可选依赖：声明后 cordis 会在 console 服务就绪时自动重载本插件以注册页面，
+  // 同时抑制未声明服务访问的运行时警告
+  optional: ['console'],
+}
 
 export { Config }
 
@@ -219,8 +226,14 @@ export function apply(ctx: Context, config: Config) {
   // 注册消息转发中间件（Koishi → Gotify）
   registerMiddleware(ctx, config)
 
-  // 注册 WebSocket 监听器（Gotify → Koishi）
-  registerListener(ctx, config)
+  // 注册 WebSocket 监听器（Gotify → Koishi）；连接状态变化时通知控制台客户端
+  let consoleCtl: ConsoleControl | undefined
+  const listenerCtl: ListenerControl = registerListener(ctx, config, () => {
+    consoleCtl?.notifyStatusChange()
+  })
+
+  // 注册控制台页面（未安装 @koishijs/plugin-console 时自动跳过）
+  consoleCtl = registerConsole(ctx, config, listenerCtl)
 
   // 定期清理过期的推送历史与投递记录（保留时长 ≥ 补偿窗口）；
   // 首次清理延迟 5 分钟，避免随插件加载立即对共享数据库做删除扫描

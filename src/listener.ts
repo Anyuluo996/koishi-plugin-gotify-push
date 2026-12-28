@@ -62,6 +62,20 @@ interface ServerConnection {
   lastUnknownRefreshAt: number
 }
 
+/** 每个服务器的监听连接状态（控制台展示用） */
+export interface ListenerStatus {
+  serverName: string
+  /** 当前是否有活跃 WS 连接 */
+  connected: boolean
+  /** 是否正在等待重连（含 CONNECTING 中） */
+  reconnecting: boolean
+}
+
+/** 监听器控制句柄：读取实时连接状态 */
+export interface ListenerControl {
+  getStatus: () => ListenerStatus[]
+}
+
 /**
  * 注册 Gotify WebSocket 监听器
  * 为每个配了 clientToken 的服务器建立 WS 连接，接收消息并路由到 Koishi 频道
@@ -70,13 +84,24 @@ interface ServerConnection {
  * - 心跳检测：隧道静默断开（半开死连）不触发 close 事件，靠 ping/pong 超时判定并强制重连
  * - 连接超时：CONNECTING 状态挂死时强制终止
  * - 断线补偿：连接建立与定时对账时拉取云端消息，与本地投递记录对照，补发缺失推送
+ *
+ * @param onStatusChange 连接状态变化时的回调（控制台实时刷新用），回调异常不影响监听器
  */
-export function registerListener(ctx: Context, config: Config): void {
+export function registerListener(ctx: Context, config: Config, onStatusChange?: () => void): ListenerControl {
   const connections = new Map<string, ServerConnection>()
 
   /** 每个绑定行的连续发送失败计数（达阈值自动停用，避免死频道无限重试刷日志） */
   const failStreaks = new Map<number, number>()
   const MAX_SEND_FAILURES = 5
+
+  /** 连接状态变化时通知外部（如控制台刷新），回调异常不影响监听器 */
+  function notifyStatusChange(): void {
+    try {
+      onStatusChange?.()
+    } catch (error) {
+      logger.warn(`连接状态回调执行失败: ${(error as Error).message}`)
+    }
+  }
 
   /** 构建 WebSocket URL */
   function buildWsUrl(serverUrl: string, clientToken: string): string {
@@ -548,6 +573,8 @@ export function registerListener(ctx: Context, config: Config): void {
     try {
       const ws = new WebSocket(wsUrl)
       conn.ws = ws
+      // 进入 CONNECTING 即通知，让控制台实时呈现「重连中/连接中」状态
+      notifyStatusChange()
 
       conn.connectTimer = setTimeout(() => {
         if (conn!.ws === ws && ws.readyState === WebSocket.CONNECTING) {
@@ -566,6 +593,7 @@ export function registerListener(ctx: Context, config: Config): void {
         conn!.reconnectDelay = 1000
         logger.info(`服务器 ${conn!.serverName}: WebSocket 已连接`)
         startHeartbeat(conn!)
+        notifyStatusChange()
         // 断线补偿：补发插件关闭/断连期间漏推的消息
         runBackfill(conn!, '连接建立').catch((err) => {
           logger.error(`服务器 ${conn!.serverName}: 连接建立对账异常: ${(err as Error).message}`)
@@ -600,6 +628,7 @@ export function registerListener(ctx: Context, config: Config): void {
         stopHeartbeat(conn!)
         conn!.ws = null
         if (!conn!.closing) {
+          // 重连排程内部已通知状态变化；dispose 场景由 disconnectAll 统一通知
           scheduleReconnect(server)
         }
       })
@@ -639,6 +668,7 @@ export function registerListener(ctx: Context, config: Config): void {
         logger.error(`服务器 ${server.name}: 重连异常: ${(err as Error).message}`)
       })
     }, delay)
+    notifyStatusChange()
 
     // 指数退避
     conn.reconnectDelay = Math.min(conn.reconnectDelay * 2, maxBackoff)
@@ -673,6 +703,16 @@ export function registerListener(ctx: Context, config: Config): void {
       logger.info(`服务器 ${name}: WebSocket 已断开`)
     }
     connections.clear()
+    notifyStatusChange()
+  }
+
+  /** 读取所有监听服务器的实时连接状态（控制台展示用） */
+  function getStatus(): ListenerStatus[] {
+    return [...connections.values()].map((conn) => ({
+      serverName: conn.serverName,
+      connected: !!(conn.ws && conn.ws.readyState === WebSocket.OPEN),
+      reconnecting: !!(conn.reconnectTimer || (conn.ws && conn.ws.readyState === WebSocket.CONNECTING)),
+    }))
   }
 
   // 为每个配了 clientToken 的服务器建立连接（重名服务器只连第一个，防止连接互相覆盖泄漏）
@@ -695,4 +735,6 @@ export function registerListener(ctx: Context, config: Config): void {
     logger.info('正在关闭所有 WebSocket 连接')
     disconnectAll()
   })
+
+  return { getStatus }
 }
