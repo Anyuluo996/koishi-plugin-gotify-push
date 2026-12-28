@@ -172,6 +172,13 @@ export function makeCtx(opts: {
       error: jest.fn(),
       debug: jest.fn(),
     }),
+    plugin: jest.fn(),
+    inject: jest.fn((deps: any, cb?: Function) => {
+      if (typeof deps === 'string') return
+      // console 服务缺席时不触发回调（模拟 cordis 行为）
+      if (Array.isArray(deps) && deps.includes('console') && !(ctx as any).console) return
+      if (typeof cb === 'function') cb(ctx)
+    }),
     _middlewares: middlewares,
   }
   return ctx as any
